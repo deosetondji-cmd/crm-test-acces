@@ -47,19 +47,24 @@
   // Appelé par Google Identity Services avec le jeton signé par Google.
   // Apps Script ne renvoie pas d'en-tête CORS à une page hébergée hors Google.
   // Envoi par formulaire caché dans un cadre : le jeton part dans le corps de la requête, jamais dans l'adresse.
-  // La réponse revient par postMessage, acceptée seulement depuis ce cadre.
+  // La réponse revient par postMessage ; elle n'est acceptée que si elle vient de googleusercontent.com ET porte le nonce envoyé.
   var frame = null;
+  var nonce = null;
   window.addEventListener('message', function (e) {
-    if (!frame || e.source !== frame.contentWindow) return;
-    render(e.data);
-    frame.remove();
+    if (!nonce || !/\.googleusercontent\.com$/.test(new URL(e.origin).hostname)) return;
+    if (!e.data || e.data.nonce !== nonce) return;
+    var res = e.data;
+    nonce = null;
+    if (frame) frame.remove();
     frame = null;
+    render(res);
   });
 
   function onCredential(resp) {
     var out = document.getElementById('out');
     out.innerHTML = '<p>Vérification de l\'identité…</p>';
     if (frame) frame.remove();
+    nonce = Math.random().toString(36).slice(2) + Date.now().toString(36);
     frame = document.createElement('iframe');
     frame.name = 'reponse_api';
     frame.style.display = 'none';
@@ -70,7 +75,7 @@
     form.action = API_URL;
     form.target = 'reponse_api';
     form.style.display = 'none';
-    [['fn', 'loginToken'], ['token', resp.credential]].forEach(function (kv) {
+    [['fn', 'loginToken'], ['token', resp.credential], ['nonce', nonce]].forEach(function (kv) {
       var i = document.createElement('input');
       i.type = 'hidden';
       i.name = kv[0];
