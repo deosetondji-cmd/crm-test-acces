@@ -45,19 +45,22 @@
   }
 
   // Appelé par Google Identity Services avec le jeton signé par Google.
+  // JSONP : Apps Script ne renvoie pas d'en-tête CORS à une page hébergée hors Google.
+  // Le jeton part dans l'adresse de l'appel (limité dans le temps, valable pour cette application seulement).
   function onCredential(resp) {
-    document.getElementById('out').innerHTML = '<p>Vérification de l\'identité…</p>';
-    // Requête « text/plain » : pas de pré-requête CORS. Le jeton est dans le corps, jamais dans l'adresse.
-    fetch(API_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ fn: 'loginToken', token: resp.credential })
-    })
-      .then(function (r) { return r.json(); })
-      .then(render)
-      .catch(function (e) {
-        document.getElementById('out').innerHTML = '<p class="refus">Erreur réseau ou CORS : ' + esc(e.message) + '</p>';
-      });
+    var out = document.getElementById('out');
+    out.innerHTML = '<p>Vérification de l\'identité…</p>';
+    var cbName = 'cb_' + Date.now();
+    window[cbName] = function (res) {
+      delete window[cbName];
+      render(res);
+    };
+    var s = document.createElement('script');
+    s.src = API_URL + '?fn=loginToken&callback=' + cbName + '&token=' + encodeURIComponent(resp.credential);
+    s.onerror = function () {
+      out.innerHTML = '<p class="refus">Erreur : l\'API n\'a pas pu être chargée.</p>';
+    };
+    document.body.appendChild(s);
   }
 
   window.onload = function () {
