@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Test accès – données fictives</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 16px; color: #222; }
+  .banner { background: #fff3cd; border: 1px solid #e0b000; padding: 8px; border-radius: 6px; margin-bottom: 12px; }
+  .card { border: 1px solid #ccc; border-radius: 8px; padding: 10px; margin-bottom: 10px; }
+  .k { color: #555; font-size: 0.9em; }
+  .refus { color: #a00; font-weight: bold; }
+</style>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+</head>
+<body>
+<div class="banner">Données FICTIVES. Page de test du contrôle d'accès. Aucune donnée n'est stockée sur cette page.</div>
+
+<!-- À remplir avant publication -->
+<script>
+  // Adresse de l'API (déploiement Apps Script « Exécuter en tant que Moi », accès « Tout le monde »).
+  var API_URL = 'https://script.google.com/macros/s/AKfycbwpLi1LTWRfhKv8FEeA-X5TvdIBIOUxPWkj2qP8UKwxOM-k96YoYnehNAaOK-FFRpeeIQ/exec';
+  // Identifiant du client OAuth (public, ce n'est pas un secret). Origine à déclarer : https://deosetondji-cmd.github.io
+  var CLIENT_ID = '354349633842-c8tevu44un0n9ngjsh9a9nd7njg781k3.apps.googleusercontent.com';
+
+  function esc(s) { var d = document.createElement('div'); d.textContent = String(s); return d.innerHTML; }
+
+  function render(res) {
+    var out = document.getElementById('out');
+    if (!res || !res.ok) {
+      out.innerHTML = '<p class="refus">' + esc((res && res.raison) || 'Accès refusé.') + '</p>';
+      return;
+    }
+    var html = '<p>Rôle : <b>' + esc(res.role) + '</b> · Équipe : <b>' + esc(res.equipe) + '</b> · Personnes : ' + res.personnes.length + '</p>';
+    res.personnes.forEach(function (p) {
+      html += '<div class="card">';
+      Object.keys(p).forEach(function (k) {
+        if (k === '_masques') return;
+        var v = (p[k] === null && p._masques.indexOf(k) >= 0) ? 'masqué' : p[k];
+        html += '<div><span class="k">' + esc(k) + ' :</span> ' + esc(v) + '</div>';
+      });
+      html += '</div>';
+    });
+    out.innerHTML = html;
+  }
+
+  // Appelé par Google Identity Services avec le jeton signé par Google.
+  function onCredential(resp) {
+    document.getElementById('out').innerHTML = '<p>Vérification de l\'identité…</p>';
+    // Requête « text/plain » : pas de pré-requête CORS. Le jeton est dans le corps, jamais dans l'adresse.
+    fetch(API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ fn: 'loginToken', token: resp.credential })
+    })
+      .then(function (r) { return r.json(); })
+      .then(render)
+      .catch(function (e) {
+        document.getElementById('out').innerHTML = '<p class="refus">Erreur réseau ou CORS : ' + esc(e.message) + '</p>';
+      });
+  }
+
+  window.onload = function () {
+    // Le bouton se charge une fois le script Google prêt.
+    var t = setInterval(function () {
+      if (window.google && google.accounts && google.accounts.id) {
+        clearInterval(t);
+        google.accounts.id.initialize({ client_id: CLIENT_ID, callback: onCredential });
+        google.accounts.id.renderButton(document.getElementById('login'), { type: 'standard', text: 'signin_with' });
+      }
+    }, 200);
+  };
+</script>
+
+<div id="login"></div>
+<div id="out"></div>
+</body>
+</html>
