@@ -45,22 +45,41 @@
   }
 
   // Appelé par Google Identity Services avec le jeton signé par Google.
-  // JSONP : Apps Script ne renvoie pas d'en-tête CORS à une page hébergée hors Google.
-  // Le jeton part dans l'adresse de l'appel (limité dans le temps, valable pour cette application seulement).
+  // Apps Script ne renvoie pas d'en-tête CORS à une page hébergée hors Google.
+  // Envoi par formulaire caché dans un cadre : le jeton part dans le corps de la requête, jamais dans l'adresse.
+  // La réponse revient par postMessage, acceptée seulement depuis ce cadre.
+  var frame = null;
+  window.addEventListener('message', function (e) {
+    if (!frame || e.source !== frame.contentWindow) return;
+    render(e.data);
+    frame.remove();
+    frame = null;
+  });
+
   function onCredential(resp) {
     var out = document.getElementById('out');
     out.innerHTML = '<p>Vérification de l\'identité…</p>';
-    var cbName = 'cb_' + Date.now();
-    window[cbName] = function (res) {
-      delete window[cbName];
-      render(res);
-    };
-    var s = document.createElement('script');
-    s.src = API_URL + '?fn=loginToken&callback=' + cbName + '&token=' + encodeURIComponent(resp.credential);
-    s.onerror = function () {
-      out.innerHTML = '<p class="refus">Erreur : l\'API n\'a pas pu être chargée.</p>';
-    };
-    document.body.appendChild(s);
+    if (frame) frame.remove();
+    frame = document.createElement('iframe');
+    frame.name = 'reponse_api';
+    frame.style.display = 'none';
+    document.body.appendChild(frame);
+
+    var form = document.createElement('form');
+    form.method = 'POST';
+    form.action = API_URL;
+    form.target = 'reponse_api';
+    form.style.display = 'none';
+    [['fn', 'loginToken'], ['token', resp.credential]].forEach(function (kv) {
+      var i = document.createElement('input');
+      i.type = 'hidden';
+      i.name = kv[0];
+      i.value = kv[1];
+      form.appendChild(i);
+    });
+    document.body.appendChild(form);
+    form.submit();
+    form.remove();
   }
 
   window.onload = function () {
